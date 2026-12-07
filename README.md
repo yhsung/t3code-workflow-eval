@@ -52,6 +52,76 @@ server 會自動監看 `~/.t3/workflows/`（或 `T3CODE_WORKFLOWS`），改完�
 
 所有常數都能在啟動時用 `--input` 覆蓋：`project`、`baseRef` / `branch`、`testCommand`、`buildCommand`、`outputPath`、`codePatterns`、`projectLabel`。
 
+## Workflow 流程圖
+
+### `review-loop`
+
+```mermaid
+flowchart TD
+    A[開始 review-loop] --> B[合併檔案常數與 --input 設定]
+    B --> C[在專案 worktree 建立新分支]
+    C --> D[Builder 實作並 commit]
+    D --> E{TEST_COMMAND 是否設定}
+    E -->|是| F[執行指定測試]
+    E -->|否| G[testsPassed 設為 true]
+    F --> H[進入審查輪次]
+    G --> H
+
+    H --> I{輪次是否在 1 到 3 之內}
+    I -->|是| K[Claude 與 Antigravity 並行唯讀審查]
+    I -->|否| J[停止：未核准]
+    K --> L{所有 Reviewer 都核准且測試通過}
+
+    L -->|否| M[彙整問題，送回 Builder 同一個 thread]
+    M --> N[修正並 commit]
+    N --> H
+
+    L -->|是| O[詢問 approve-merge]
+    O -->|Leave on branch| P[保留分支，結束]
+    O -->|Merge| Q[檢查 main 工作目錄是否乾淨且位於 baseRef]
+    Q -->|條件不符或發生衝突| R[不合併、衝突則 merge --abort]
+    Q -->|條件符合| S[git merge --no-ff 不 push]
+    S --> T[回報 merge commit 或失敗原因]
+```
+
+### `bundle-watch`
+
+```mermaid
+flowchart TD
+    A[平日 07:00 或手動 --input 啟動] --> B[合併專案、分支、build、output、label 設定]
+    B --> C[clone 指定分支到暫存目錄]
+    C --> D{BUILD_COMMAND 是否設定}
+    D -->|是| E[在 fresh clone 執行 build]
+    D -->|否| F[直接量測 committed checkout]
+    E --> G[量測 OUTPUT_PATH]
+    F --> G
+
+    G --> H{目標是 zip 或目錄}
+    H -->|zip| I[解析檔案大小與 codeKb]
+    H -->|目錄或檔案| J[遞迴或 stat 計算 packKb]
+    I --> K[讀取持久化 baseline]
+    J --> K
+
+    K -->|不存在| L[寫入第一次 baseline]
+    L --> M[結束本次量測]
+    K -->|存在| N{code 增長大於 10% 或 pack 增長大於 15%}
+
+    N -->|否| O{pack 縮小且 code 未增長}
+    O -->|是| P[降低 baseline]
+    O -->|否| Q[保留 baseline]
+    P --> M
+    Q --> M
+
+    N -->|是| R[詢問 growth 選項]
+    R -->|Ignore today| S[忽略本次]
+    R -->|Accept as new baseline| T[接受並寫入新 baseline]
+    R -->|Find what grew| U[啟動唯讀 Investigator agent]
+    U --> V[回報可能原因與修正建議，不改檔案]
+    S --> M
+    T --> M
+    V --> M
+```
+
 ## 使用範例
 
 ```bash
@@ -77,6 +147,7 @@ t3 workflow start bundle-watch \
 ```
 
 每次手動執行用新的 `--key`；重複使用同一個 key 會回傳既有 run。
+
 
 ## 常用指令
 
