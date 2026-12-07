@@ -10,6 +10,11 @@
 ## 安裝
 
 ```bash
+# 從 GitHub 安裝
+git clone https://github.com/yhsung/t3code-workflow-eval.git
+cp t3code-workflow-eval/workflows/*.js ~/.t3/workflows/
+
+# 或在已 clone 的 repo 目錄內執行
 cp workflows/review-loop.js workflows/bundle-watch.js ~/.t3/workflows/
 ```
 
